@@ -1,0 +1,38 @@
+# Querit API
+
+> Real-time web search, page content extraction, and scheduled topic monitoring API built for AI applications and agents.
+> Base URL: `https://api.querit.ai` · Auth: `Authorization: Bearer <QUERIT_API_KEY>`
+
+## Core APIs
+
+- [API Overview](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/overview.md): Base URL, 3 product endpoints (Search, Contents, Monitors), and common response envelope (`error_code`, `error_msg`, `search_id`).
+- [Authentication](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/authentication.md): Bearer token header format, environment variable setup, and 401/403 troubleshooting.
+- [Search API (`POST /v1/search`)](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/search.md): Real-time web search with `type` (`turbo`/`pro`/`deep`), `highlights`, `needContent`, `needMarkdown`, vertical search (`code`/`finance`), and site/time/geo/language filters.
+- [Contents API (`POST /v1/contents`)](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/contents.md): Batch extract Markdown, plain text, or HTML from 1-10 URLs with per-URL `statuses`.
+- [Monitors API (`/v1/monitors/*`)](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/monitors.md): All 11 endpoints for creating scheduled searches, triggering runs, and reading deduplicated new web events.
+- [Error Codes](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/errors.md): HTTP 400-504 error reference and retry guidance across Search, Contents, and Monitors.
+- [Deprecated Fields](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/deprecated.md): Migration guide from `profile` to `type` and `chunksPerDoc` to `highlights`.
+
+## Guides
+
+- [Quickstart](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/guides/quickstart.md): Get an API key and run your first Search request in under 3 minutes.
+- [Filters, Verticals & Ranking](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/guides/filters-and-ranking.md): Domain, time window, code/finance vertical search, and freshness ranking rules.
+- [Pricing & Rate Limits](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/guides/pricing-and-limits.md): QPS limits, max `count` per plan (Free / PAYG / Enterprise), and backoff strategy.
+- [Compliance & ZDR](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/guides/privacy-and-zdr.md): Zero Data Retention policy and why ZDR disables Monitors (HTTP 403).
+
+## OpenAPI & SDKs
+
+- [OpenAPI 3.1.0 YAML](https://raw.githubusercontent.com/querit-ai/querit-docs/main/openapi/querit-openapi.yaml): Complete machine-readable HTTP API schema (YAML).
+- [OpenAPI 3.1.0 JSON](https://raw.githubusercontent.com/querit-ai/querit-docs/main/openapi/querit-openapi.json): Complete machine-readable HTTP API schema (JSON).
+- [Full Core Docs (`llms-full.txt`)](https://raw.githubusercontent.com/querit-ai/querit-docs/main/llms-full.txt): Single consolidated Markdown reference covering auth, all 13 endpoints, errors, and plan limits.
+- [Python SDK](https://github.com/querit-ai/querit-python): Official `querit` Python client.
+- [MCP Server](https://github.com/querit-ai/querit-mcp): Hosted Streamable HTTP MCP server (`https://mcp.querit.ai/mcp`).
+- [Agent Plugins](https://github.com/querit-ai/querit-plugins): Integrations for Claude Code, OpenCode, Pi, DeepSeek Harness, n8n, Zapier.
+
+## Optional
+
+- [Cookbook Index](https://raw.githubusercontent.com/querit-ai/querit-docs/main/cookbook/README.md): Runnable Python and Node.js recipes for AI agents and research pipelines.
+- [01 · Grounded Q&A Agent](https://raw.githubusercontent.com/querit-ai/querit-docs/main/cookbook/01-grounded-qa-agent/README.md): LLM tool calling with `POST /v1/search` and inline citations.
+- [02 · Deep Research Workflow](https://raw.githubusercontent.com/querit-ai/querit-docs/main/cookbook/02-deep-research-workflow/README.md): Two-stage `Search -> Contents` cited research brief.
+- [03 · Coding Docs Verifier](https://raw.githubusercontent.com/querit-ai/querit-docs/main/cookbook/03-coding-docs-verifier/README.md): Versioned doc verification with `filters.vertical: "code"`.
+- [04 · Topic Monitor Notifier](https://raw.githubusercontent.com/querit-ai/querit-docs/main/cookbook/04-topic-monitor-notifier/README.md): Scheduled incremental monitoring with webhook notifications.

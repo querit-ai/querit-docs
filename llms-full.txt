@@ -1,0 +1,461 @@
+# Querit API — Full Markdown Reference for LLMs
+
+> Version: 2026-11-26 · OpenAPI: https://raw.githubusercontent.com/querit-ai/querit-docs/main/openapi/querit-openapi.yaml · Index: https://raw.githubusercontent.com/querit-ai/querit-docs/main/llms.txt
+---
+
+# Querit API Overview
+
+Querit 提供面向 AI 应用与 Agent 的实时网页检索、正文提取和持续监控 HTTP 接口。
+
+- **Base URL**: `https://api.querit.ai`
+- **Authentication**: `Authorization: Bearer <QUERIT_API_KEY>`
+- **Content-Type**: `application/json`
+- **OpenAPI 3.1.0**: [YAML](https://raw.githubusercontent.com/querit-ai/querit-docs/main/openapi/querit-openapi.yaml) | [JSON](https://raw.githubusercontent.com/querit-ai/querit-docs/main/openapi/querit-openapi.json)
+
+## 核心接口一览
+
+| 能力 | 接口 | 用途 |
+| --- | --- | --- |
+| Search | `POST /v1/search` | 实时搜索网页，支持垂直领域（代码/金融）、站点/时间/语言筛选、原文片段 `highlights` 和正文提取 |
+| Contents | `POST /v1/contents` | 提交 1-10 个已知 URL，批量提取 Markdown、纯文本或 HTML 正文，返回逐页抓取状态 |
+| Monitors | `/v1/monitors/*` (11 个接口) | 保存搜索条件按周期定时运行，自动与历史去重，仅返回新发现的网页事件 |
+
+## 通用响应字段
+
+所有接口都会返回以下顶层字段用于判定成功和排查问题：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `error_code` | `integer` | 请求级状态码，`200` 表示成功 |
+| `error_msg` | `string` | 错误信息；成功时为空字符串 |
+| `search_id` | `integer` | 本次请求的唯一追踪 ID；联系支持排查时请附上 |
+---
+
+# Authentication
+
+所有 Querit HTTP 接口使用同一种 Bearer Token 鉴权方式。
+
+## 请求头写法
+
+```http
+Authorization: Bearer <QUERIT_API_KEY>
+Content-Type: application/json
+```
+
+在 [Querit Dashboard](https://www.querit.ai/en/dashboard/home) 创建并复制 API Key（免费账户含每月 1,000 次免费搜索额度，无需绑定信用卡）。
+
+## 推荐的环境变量配置
+
+不要把 API Key 硬编码在仓库或前端公开代码里，统一通过服务端环境变量注入：
+
+```bash
+export QUERIT_API_KEY="qr-your-api-key"
+```
+
+```bash
+curl -sS -X POST "https://api.querit.ai/v1/search" \
+  -H "Authorization: Bearer $QUERIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Python 3.13 free-threaded mode status", "count": 3}'
+```
+
+## 常见鉴权与权限报错
+
+| HTTP 状态码 | 常见原因 | 排查建议 |
+| --- | --- | --- |
+| `401 Unauthorized` | 缺少 `Authorization` 头、忘记加 `Bearer ` 前缀，或 Key 已失效 | 检查请求头是否为 `Authorization: Bearer <API_KEY>`，并在 Dashboard 确认 Key 状态 |
+| `403 Forbidden` (Contents) | 账户未开通 Contents 订阅，或预付额度已用尽 | 每月免费 Search 次数不抵扣 Contents，请在 Dashboard 检查 Contents 额度 |
+| `403 Forbidden` (Monitors) | 账户启用了零数据留存（ZDR） | ZDR 模式下服务端不持久化任何查询，无法使用定时监控接口 |
+| `429 Too Many Requests` | 超过当前套餐 QPS 限流 | Free 为 1 req/s、标准 PAYG 为 10 req/s；请做指数退避重试 |
+---
+
+# Search API (`POST /v1/search`)
+
+输入自然语言问题或关键词，实时返回按相关性排序的网页结果。默认返回标题、URL 与摘要；需要精准引文或正文时可按需开启 `highlights`、`needContent` 或 `needMarkdown`。
+
+- **Endpoint**: `POST https://api.querit.ai/v1/search`
+- **Auth**: `Authorization: Bearer <QUERIT_API_KEY>`
+- **配额参考**: Free 每秒最多 1 次、单次最多 10 条；标准 PAYG 每秒最多 10 次、单次最多 20 条；Enterprise 按合同约定。
+
+## 请求参数
+
+| 参数 | 类型 | 必填/默认 | 说明 |
+| --- | --- | --- | --- |
+| `query` | `string` | 必填 | 用于检索网页的自然语言查询。 |
+| `type` | `string` | 可选 (默认 `pro`) | 选择本次请求的搜索模式。新接入使用此字段。 可选值：`pro`、`turbo`、`deep`。 |
+| `count` | `integer` | 可选 (默认 `10`) | 单次搜索最多返回的网页条数。 限制：单次请求最多返回 100 条，实际数量受套餐限制：Free 最多 10 条，标准 PAYG 最多 20 条。 |
+| `from` | `integer` | 可选 (默认 `0`) | 结果起始偏移量。from 为 5、count 为 10 时，跳过前 5 条，最多返回接下来的 10 条。 |
+| `highlights` | `boolean | object` | 可选 | 指定如何从网页正文提取与查询相关的片段。传 true 时使用搜索查询；传对象时可设置下列字段。 |
+| `highlights.query` | `string` | 可选 (默认 `顶层 query`) | 用于选择相关片段的查询。 |
+| `highlights.maxCharacters` | `integer` | 可选 (默认 `由模型选择`) | 每个提取片段的字符长度。 限制：100–8000 |
+| `needContent` | `boolean` | 可选 (默认 `false`) | 是否在搜索结果中返回网页纯文本正文。 |
+| `contentMaxChars` | `integer | null` | 可选 (默认 `可用全文`) | 每条结果中 sentence 数组的正文总字符上限，按 Unicode 码点计数。 限制：1–1,000,000 个 Unicode 码点。仅接受整数或 null；0、小数、数字字符串及超上限值均无效。 |
+| `needMarkdown` | `boolean` | 可选 (默认 `false`) | 是否在搜索结果中返回 Markdown 摘要或正文。 |
+| `filters` | `object` | 可选 | 限制参与检索的网页范围。仅填写需要的筛选条件。 |
+| `filters.sites.include` | `string[]` | 可选 | 仅返回指定站点的结果。传空数组表示不限制站点。 限制：Free 的包含列表最多 1 个站点。接口的包含列表与排除列表合计最多 20 个站点。 |
+| `filters.sites.exclude` | `string[]` | 可选 | 排除指定站点的结果。 限制：Free 的排除列表最多 1 个站点。接口的包含列表与排除列表合计最多 20 个站点。 |
+| `filters.timeRange.date` | `string` | 可选 | 按最近一段时间或起止日期筛选网页。d、w、m、y 分别表示天、周、月、年，数量写在单位后，例如 d7。日期区间写作 YYYY-MM-DDtoYYYY-MM-DD；筛选某一天时，两端填写同一日期。 |
+| `filters.geo.countries.include` | `string[]` | 可选 | 仅返回所选国家的网页，支持多选。 共 17 个可选值（如 `argentina`、`australia`、`brazil`、`canada`、`colombia` 等，完整枚举见 OpenAPI）。 |
+| `filters.languages.include` | `string[]` | 可选 | 仅返回所选语言的网页，支持多选。 共 8 个可选值（如 `english`、`japanese`、`korean`、`german`、`french` 等，完整枚举见 OpenAPI）。 |
+| `filters.vertical` | `string` | 可选 (默认 `通用搜索`) | 限定本次搜索的内容领域。 可选值：`code`、`finance`。 |
+| `filters.resourceTags.include` | `string[]` | 可选 | 限定代码搜索返回的资源类型。 可选值：`github`、`qa`。 |
+| `filters.complianceScene` | `string` | 可选 (默认 `abroad`) | 选择结果集的合规范围。该设置与网页语言、来源国家分别控制。 可选值：`abroad`、`domestic`、`all`。 |
+| `rank` | `object` | 可选 | 调整搜索结果的排序偏好。 |
+| `rank.preference` | `string` | 必填 | 指定在默认排序基础上提高哪一项因素的权重。 可选值：`relevance`、`freshness`。 |
+| `doc` | `object` | 可选 | 选择响应中的附加内容。 |
+| `doc.include.images` | `boolean` | 可选 (默认 `false`) | 是否请求网页图片。 |
+| `sort` | `object` | 可选 | 指定结果顺序。 |
+| `sort.pageAge` | `string` | 可选 | 按网页发布或更新时间排序。若需可复现的严格时间序列，可解析响应中的 page_age 并在客户端排序。 |
+
+> 兼容旧版字段：`profile`（已由 `type` 取代）和 `chunksPerDoc`（已由 `highlights` 取代），详见 [Deprecated Fields](https://raw.githubusercontent.com/querit-ai/querit-docs/main/docs/deprecated.md)。
+
+## 响应字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `results.result[]` | `object[]` | results 对象中的网页列表。数组中的每一项代表一条搜索结果。 |
+| `results.result[].url` | `string` | 网页地址。 |
+| `results.result[].title` | `string` | 网页标题。 |
+| `results.result[].snippet` | `string` | 网页摘要。 |
+| `results.result[].page_age` | `string` | 结果中的网页时间，采用 UTC。 |
+| `results.result[].site_name` | `string` | 站点名称。 |
+| `results.result[].site_icon` | `string` | 站点图标地址。 |
+| `results.result[].highlights` | `string[]` | 与查询相关的网页原文片段。 |
+| `results.result[].sentence` | `string[]` | 网页纯文本正文，按句返回。 |
+| `results.result[].snippet_markdown` | `string[]` | Markdown 格式的摘要片段。 |
+| `results.result[].content_markdown` | `string` | Markdown 格式的整篇正文。 |
+| `error_code` | `integer` | 请求级状态码。成功响应为 200。 |
+| `error_msg` | `string` | 本次请求的诊断信息。 |
+| `search_id` | `integer` | 本次请求的追踪编号。 |
+| `cost` | `object` | 本次请求的费用。国际接口在费用可用时返回。 |
+| `cost.currency` | `string` | 费用使用的币种。 可选值：`USD`。 |
+| `cost.total` | `number` | 本次请求的费用，单位为美元。 限制：金额大于或等于 0，最多保留 6 位小数。 |
+| `took` | `string` | 服务端处理请求的耗时。 |
+| `query_context` | `object` | 本次搜索实际使用的查询信息。 |
+| `query_context.query` | `string` | 实际执行的搜索词。 |
+
+
+## 最小调用示例
+
+### cURL
+
+```bash
+curl -sS -X POST "https://api.querit.ai/v1/search" \
+  -H "Authorization: Bearer $QUERIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "OpenAI Responses API tool calling changes",
+    "type": "pro",
+    "count": 5,
+    "highlights": {
+      "query": "How are function tools defined and returned?",
+      "maxCharacters": 400
+    },
+    "filters": {
+      "timeRange": { "date": "m6" }
+    }
+  }'
+```
+
+### Python
+
+```python
+import os
+import requests
+
+resp = requests.post(
+    "https://api.querit.ai/v1/search",
+    headers={"Authorization": f"Bearer {os.environ['QUERIT_API_KEY']}"},
+    json={
+        "query": "OpenAI Responses API tool calling changes",
+        "count": 5,
+        "highlights": True,
+    },
+    timeout=30,
+)
+resp.raise_for_status()
+for item in resp.json()["results"]["result"]:
+    print(item["title"], "->", item["url"])
+```
+
+### JavaScript (Node.js 20+)
+
+```javascript
+const resp = await fetch("https://api.querit.ai/v1/search", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.QUERIT_API_KEY}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    query: "OpenAI Responses API tool calling changes",
+    count: 5,
+    highlights: true,
+  }),
+});
+const data = await resp.json();
+console.log(data.results.result);
+```
+---
+
+# Contents API (`POST /v1/contents`)
+
+提交 1 至 10 个已知 URL，批量提取网页的纯文本、Markdown 或 HTML 正文，并逐页返回抓取状态。适合接在 `POST /v1/search` 之后，只对筛选出的高价值网页读取完整正文。
+
+- **Endpoint**: `POST https://api.querit.ai/v1/contents`
+- **Auth**: `Authorization: Bearer <QUERIT_API_KEY>`
+- **权限提示**: 需有效的 Contents 订阅或预付额度；每月免费 Search 次数不抵扣 Contents，未开通时返回 HTTP 403。
+
+## 请求参数
+
+| 参数 | 类型 | 必填/默认 | 说明 |
+| --- | --- | --- | --- |
+| `urls` | `string[]` | 必填 | 待提取正文的网页地址列表。 限制：每次 1–10 个 URL |
+| `format` | `string` | 可选 (默认 `markdown`) | 指定 results[].content 中网页正文的格式。 可选值：`text`、`markdown`、`html`。 |
+| `crawlTimeout` | `integer` | 可选 (默认 `10`) | 抓取单个网页的超时时间，单位为秒。 限制：1–60 秒 |
+| `contentMaxChars` | `integer | null` | 可选 (默认 `可用全文`) | 每个 URL 返回的正文字符上限，按 Unicode 码点计数。 限制：1–1,000,000 个 Unicode 码点。仅接受整数或 null；0、小数、数字字符串及超上限值均无效。 |
+| `highlights` | `object` | 可选 | 指定如何从每个网页中提取与问题相关的原文片段。 |
+| `highlights.query` | `string` | 可选 | 用于选择相关片段的查询。 |
+| `highlights.maxCharacters` | `integer` | 可选 (默认 `由模型选择`) | 每个 URL 返回的所有相关片段的字符总上限。 限制：100–8000 |
+| `extrasMeta` | `boolean` | 可选 (默认 `false`) | 是否返回额外的页面元数据。 |
+
+
+## 响应字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `results[]` | `object[]` | 成功提取的网页及其内容。 |
+| `results[].id` | `string` | 页面抓取标识，用于关联 results 和 statuses 中的同一网页。 |
+| `results[].url` | `string` | 网页地址。 |
+| `results[].content` | `string` | 按请求指定格式返回的网页正文。 |
+| `results[].highlights` | `string[]` | 与查询相关的正文片段，启用片段提取且页面有可用内容时返回。 |
+| `results[].extrasMeta` | `object` | 额外的页面元数据。启用 extrasMeta 且数据可用时返回。 |
+| `results[].extrasMeta.title` | `string` | 网页标题。 |
+| `results[].extrasMeta.url` | `string` | 网页地址。 |
+| `results[].extrasMeta.publishTime` | `string` | 页面发布时间。 |
+| `results[].extrasMeta.siteName` | `string` | 站点名称。 |
+| `results[].extrasMeta.siteIcon` | `string` | 站点图标地址。 |
+| `statuses[]` | `object[]` | 每个 URL 对应的抓取状态记录。 |
+| `statuses[].id` | `string` | 页面抓取标识，用于关联 results 和 statuses 中的同一网页。 |
+| `statuses[].status` | `string` | 此 URL 的抓取结果。 可选值：`success`、`failed`。 |
+| `searchTime` | `integer` | 服务端抓取耗时，单位为秒。 |
+| `error_code` | `integer` | 请求级状态码。成功响应为 200。 |
+| `error_msg` | `string` | 本次请求的诊断信息。 |
+| `search_id` | `integer` | 本次请求的追踪编号。 |
+| `cost` | `object` | 本次请求的费用。国际接口在费用可用时返回。 |
+| `cost.currency` | `string` | 费用使用的币种。 可选值：`USD`。 |
+| `cost.total` | `number` | 本次请求的费用，单位为美元。 限制：金额大于或等于 0，最多保留 6 位小数。 |
+
+
+> 处理批量返回时，先检查 `statuses` 中每个 URL 的状态（`success` / `error`），再按 `id` 匹配 `results` 里提取成功的正文。
+
+## 调用示例
+
+```bash
+curl -sS -X POST "https://api.querit.ai/v1/contents" \
+  -H "Authorization: Bearer $QUERIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "urls": [
+      "https://docs.python.org/3.13/whatsnew/3.13.html",
+      "https://peps.python.org/pep-0703/"
+    ],
+    "markdown": true,
+    "text": false
+  }'
+```
+---
+
+# Monitors API (`/v1/monitors/*`)
+
+把搜索条件保存为定时监控任务。Querit 按设定周期自动执行搜索并与历史去重，只有新发现的网页会生成增量事件。
+
+- **Auth**: `Authorization: Bearer <QUERIT_API_KEY>`
+- **ZDR 限制**: 已启用零数据留存（ZDR）的账户调用任何 Monitors 接口都会返回 HTTP 403。
+- **计费说明**: 每次定时执行或手动 `trigger` 计一次搜索。
+
+## 三步接入流程
+
+1. 先用 `POST /v1/search` 验证查询和筛选条件能找到目标网页。
+2. 调用 `POST /v1/monitors` 创建监控任务，保存 `data.monitor_id`；如需立刻测试可调用 `POST /v1/monitors/{monitor_id}/trigger`。
+3. 轮询 `GET /v1/monitors/{monitor_id}/executions/recent`，检查每轮的 `new_results` 并从事件 `payload` 消费新增网页。
+
+## 全部 11 个接口速查
+
+| 分组 | 方法 | 路径 | 说明 |
+| --- | --- | --- | --- |
+| 任务管理 | `POST` | `/v1/monitors` | 创建监控：保存查询和执行周期。创建成功后，服务会在下一个计划时间执行搜索。 |
+| 任务管理 | `POST` | `/v1/monitors/{monitor_id}` | 更新监控：修改名称、周期或搜索配置，至少提交一项。 |
+| 任务管理 | `POST` | `/v1/monitors/{monitor_id}/pause` | 暂停监控：暂停后续的计划执行。 |
+| 任务管理 | `POST` | `/v1/monitors/{monitor_id}/resume` | 恢复监控：让已暂停的监控重新按计划执行。 |
+| 任务管理 | `GET` | `/v1/monitors` | 列出监控：按名称或状态查找监控任务，分页返回任务概要。 |
+| 任务管理 | `GET` | `/v1/monitors/{monitor_id}` | 查看监控：查看指定监控的完整配置，包括创建时保存的查询。 |
+| 任务管理 | `DELETE` | `/v1/monitors/{monitor_id}` | 删除监控：删除指定的监控任务。 |
+| 执行与结果 | `POST` | `/v1/monitors/{monitor_id}/trigger` | 立即执行：手动发起一次执行，获得本轮执行标识和新增结果数。 |
+| 执行与结果 | `GET` | `/v1/monitors/{monitor_id}/executions/recent` | 读取最近结果：按时间倒序返回最近几次执行及各轮新增事件。 |
+| 执行与结果 | `GET` | `/v1/monitors/{monitor_id}/executions` | 列出执行记录：分页查看任务的执行历史、状态和耗时。 |
+| 执行与结果 | `GET` | `/v1/monitors/{monitor_id}/executions/{execution_id}` | 查看单次执行：用任务标识和执行标识定位单次执行，查看这一轮的状态和事件。 |
+
+## 创建监控核心参数 (`POST /v1/monitors`)
+
+| 参数 | 类型 | 必填/默认 | 说明 |
+| --- | --- | --- | --- |
+| `name` | `string` | 必填 | 监控任务的名称。 |
+| `schedule` | `object` | 必填 | 监控任务的执行周期。 |
+| `schedule.type` | `string` | 必填 | 监控的调度方式。 可选值：`interval`。 |
+| `schedule.period` | `string` | 必填 | 两次计划执行之间的间隔。 共 26 个可选值（如 `1h`、`2h`、`3h`、`4h`、`5h` 等，完整枚举见 OpenAPI）。 |
+| `search` | `object` | 必填 | 监控任务每次执行时使用的 Search 请求体。 |
+| `search.query` | `string` | 必填 | 任务每次执行时使用的查询。至少包含一个非空白字符。 |
+| `search.count` | `integer` | 可选 (默认 `10`) | 每轮请求的结果条数；执行时受当前套餐上限约束。 |
+| `search.needContent` | `boolean` | 可选 (默认 `false`) | 是否在本轮搜索中请求网页正文。 |
+
+
+## 读取最近增量结果 (`GET /v1/monitors/{monitor_id}/executions/recent`)
+
+| 参数 | 类型 | 必填/默认 | 说明 |
+| --- | --- | --- | --- |
+| `monitor_id` | `string · path` | 必填 | 目标监控任务的标识，取自创建响应的 data.monitor_id。 限制：32 位十六进制字符串 |
+| `limit` | `integer · query` | 可选 (默认 `10`) | 返回最近几次执行及其新增事件。 |
+
+
+## 创建并立即触发示例
+
+```bash
+# 1. 创建每 6 小时运行一次的监控任务
+curl -sS -X POST "https://api.querit.ai/v1/monitors" \
+  -H "Authorization: Bearer $QUERIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "arXiv Agent Search Papers",
+    "schedule": { "type": "interval", "period": "6h" },
+    "search": {
+      "query": "LLM agent web search grounding benchmark",
+      "count": 10,
+      "filters": {
+        "sites": { "include": ["arxiv.org"] },
+        "timeRange": { "date": "d7" }
+      }
+    }
+  }'
+
+# 2. 读取最近一次执行的增量结果
+curl -sS "https://api.querit.ai/v1/monitors/<MONITOR_ID>/executions/recent?limit=5" \
+  -H "Authorization: Bearer $QUERIT_API_KEY"
+```
+---
+
+# Error Codes
+
+按 HTTP 状态码和产品域定位错误原因，联系支持时请附上响应中的 `search_id`。
+
+## Search
+
+| HTTP | 说明与处理建议 |
+| --- | --- |
+| `400` | 搜索参数的值或组合无效。请根据 error_msg 检查对应字段；例如，filters.vertical 为 "code" 时，请移除整个 rank 对象。 |
+| `401` | 请求缺少有效的身份凭据。请检查 Authorization 请求头是否使用 Bearer 格式，并确认 API Key 有效。 |
+| `403` | 当前账户无权使用 Search。请确认该 API Key 所属账户已开通 Search 访问权限。 |
+| `404` | 请求的 Search 接口不存在。请核对请求方法和路径是否为 POST /v1/search。 |
+| `429` | 请求速率超过账户上限。请降低发送速率，逐步延长重试间隔。 |
+| `500` | Search 处理请求时发生内部错误。请稍后重试；如果持续失败，请将响应中的 search_id 提供给支持团队。 |
+| `503` | Search 服务暂时无法处理请求。请稍后重试，并逐步延长重试间隔。 |
+
+## Contents
+
+| HTTP | 说明与处理建议 |
+| --- | --- |
+| `400` | 网页地址列表或提取参数无效。请检查 urls 是否含 1–10 个有效网址，以及传入的超时和长度参数是否在允许范围内。 |
+| `401` | 请求缺少有效的身份凭据。请检查 Authorization 请求头是否使用 Bearer 格式，并确认 API Key 有效。 |
+| `403` | 当前账户没有有效的 Contents 订阅，或预付额度已用尽。请检查订阅状态和剩余额度。 |
+| `404` | 请求的 Contents 接口不存在。请核对请求方法和路径是否为 POST /v1/contents。 |
+| `500` | Contents 处理请求时发生内部错误。请稍后重试；如果持续失败，请将响应中的 search_id 提供给支持团队。 |
+| `503` | 请求超出服务端处理预算，或 Contents 服务暂时不可用。请减少单次提交的网址数，或缩短 crawlTimeout 后重试。 |
+
+## Monitors
+
+| HTTP | 说明与处理建议 |
+| --- | --- |
+| `400` | 当前监控操作的参数无效。请按操作核对：执行周期支持 1h 到 24h 的整小时值、1d 或 7d；列表的状态筛选只接受 active 或 paused；更新时至少提交 name、schedule 或 search 中的一项。 |
+| `401` | 请求缺少有效的身份凭据。请检查 Authorization 请求头是否使用 Bearer 格式，并确认 API Key 有效。 |
+| `403` | 启用零数据留存（ZDR）的账户无法使用 Monitors。请检查响应头是否包含 X-Zdr: 1，以确认账户的 ZDR 状态。 |
+| `404` | 未找到请求的监控资源。请核对路径中的任务或执行标识，并确认该资源属于当前账户。 |
+| `429` | 请求触发限流或账户额度不足。请查看 error_msg：限流时降低请求速率，额度不足时检查账户余额和用量。 |
+| `500` | Monitors 处理请求时发生内部错误。对于创建或触发操作，请先查看任务或执行记录，再决定是否重试。 |
+| `502` | 网关未从上游服务获得有效响应。请稍后再试；如果刚提交了创建或触发请求，请先核对任务或执行记录。 |
+| `504` | 网关等待上游响应超时。手动触发的任务可能已开始执行，请先查看最近执行记录，再决定是否重新触发。 |
+---
+
+# Deprecated Fields Migration
+
+旧版 Search 请求里的两个字段仍保持兼容，新接入请改用替代字段：
+
+## 1. `profile` -> `type`
+
+| 旧写法 `profile.queryPlanType` | 旧写法 `profile.rankMode` | 推荐新写法 |
+| --- | --- | --- |
+| `fast` | `pro` | `type: "pro"`（默认，可省略） |
+| `deep` | `pro` | `type: "deep"` |
+| `fast` | `fast` | `type: "turbo"` |
+
+## 2. `chunksPerDoc` -> `highlights`
+
+不再用 `chunksPerDoc` 按固定数量切块，改用 `highlights` 提取与查询最相关的原文片段，并可自定义片段提取问题和字符上限：
+
+```json
+{
+  "query": "Next.js 16 caching API changes",
+  "highlights": {
+    "query": "What replaced unstable_cache?",
+    "maxCharacters": 400
+  }
+}
+```
+---
+
+# Search Filters, Vertical Search & Ranking
+
+通过 `filters`、`rank` 和 `sort` 把检索边界交给代码控制，而不是碰运气。
+
+## 常用筛选组合
+
+- **限定站点**：`filters.sites.include` / `filters.sites.exclude`（Free 各限 1 个站点；接口合计最多 20 个）。
+- **时间窗口**：`filters.timeRange.date` 支持相对时间（`d7`、`w2`、`m3`、`y1`）或日期范围（`2026-01-01..2026-03-31`）。
+- **垂直检索**：`filters.vertical` 支持 `code`（代码库、技术文档与开发问答）和 `finance`（金融财报与行情资讯）。注意：`vertical: "code"` 时不要传 `rank` 对象。
+- **地区与语言**：`filters.geo.countries.include`（17 个国家/地区）和 `filters.languages.include`（8 种语言；Free 账户语言筛选仅限 `english`）。
+- **排序偏好**：`rank.preference` 可设 `freshness`（偏重时效）或 `relevance`（偏重相关度）；需要严格按发布时间排序时可设 `sort.pageAge`。
+
+## 示例：只查 Python 官方文档最近一年的改动
+
+```json
+{
+  "query": "Python 3.13 GIL free-threaded build",
+  "count": 5,
+  "filters": {
+    "vertical": "code",
+    "sites": { "include": ["docs.python.org", "peps.python.org"] },
+    "timeRange": { "date": "y1" }
+  },
+  "highlights": true
+}
+```
+---
+
+# Pricing & Rate Limits
+
+| 套餐 | Search QPS 上限 | 单次最大 `count` | 站点筛选上限 | 备注 |
+| --- | --- | --- | --- | --- |
+| Free | 1 req/s | 10 条 | include/exclude 各 1 个 | 每月 1,000 次免费搜索；不抵扣 Contents |
+| Standard PAYG | 10 req/s | 20 条 | 合计最多 20 个 | 按量计费，支持开通 Contents 与 Monitors |
+| Enterprise | 按合同约定 | 最高 100 条 | 合计最多 20 个 | 支持 AWS Marketplace 采购、ZDR 与专属 SLA |
+
+## 重试建议
+
+- 仅对 `429`、`500`、`502`、`503`、`504` 和网络超时做指数退避重试（如 `0.5s -> 1s -> 2s` 加随机抖动）。
+- 不要重试 `400`、`401`、`403`、`404`。
+---
+
+# Compliance & Zero Data Retention (ZDR)
+
+- **Zero Data Retention (ZDR)**：企业账户可开启零数据留存，服务端不落盘保存用户的查询词与检索结果。
+- **对 Monitors 的影响**：由于定时监控必须在服务端保存查询条件与历史去重指纹，**开启 ZDR 的账户调用任意 `/v1/monitors/*` 接口都会返回 HTTP 403**。
+- **合规范围筛选**：`POST /v1/search` 支持 `filters.complianceScene`（可选 `standard`、`strict`、`relaxed`）独立控制结果集合规级别。

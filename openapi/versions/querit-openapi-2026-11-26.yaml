@@ -1,0 +1,2218 @@
+openapi: 3.1.0
+info:
+  title: Querit API
+  version: '2026-11-26'
+  description: Search、Contents 与 Monitors 的 HTTP 接口定义。
+servers:
+- url: https://api.querit.ai
+tags:
+- name: Search
+  externalDocs:
+    url: https://www.querit.ai/en/docs/reference/post-for-coding-agents
+- name: Contents
+  externalDocs:
+    url: https://www.querit.ai/en/docs/reference/contents-for-coding-agents
+- name: Monitors
+  externalDocs:
+    url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+  description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+security:
+- BearerAuth: []
+paths:
+  /v1/search:
+    post:
+      operationId: searchWeb
+      summary: 搜索网页
+      tags:
+      - Search
+      description: 输入一个问题，返回按相关性检索到的网页。先用标题与摘要筛选来源，需要引文或正文时再开启相应选项。 Free 为 1 QPS，标准 PAYG 为 10 QPS，企业限流以合同为准。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/post-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+              examples:
+                example1:
+                  summary: 最小请求
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    took: 210ms
+                    query_context:
+                      query: What are the latest construction updates for offshore wind projects?
+                    results:
+                      result:
+                      - url: https://example.com/wind-report
+                        title: 海上风电项目进展
+                        snippet: 示例项目公布新一轮施工计划。
+                example2:
+                  summary: 相关片段
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    took: 210ms
+                    query_context:
+                      query: What are the latest construction updates for offshore wind projects?
+                    results:
+                      result:
+                      - url: https://example.com/wind-report
+                        title: 海上风电项目进展
+                        snippet: 示例项目公布新一轮施工计划。
+                        highlights:
+                        - 示例项目计划在第三季度完成首批设备安装。
+                example3:
+                  summary: 读取正文
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    took: 210ms
+                    query_context:
+                      query: What are the latest construction updates for offshore wind projects?
+                    results:
+                      result:
+                      - url: https://example.com/wind-report
+                        title: 海上风电项目进展
+                        snippet: 示例项目公布新一轮施工计划。
+                        sentence:
+                        - 项目发布了施工计划。
+                        - 首批设备将在第三季度安装。
+                example4:
+                  summary: 多语言筛选
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    took: 210ms
+                    query_context:
+                      query: What construction milestones have offshore wind projects in Japan reported recently?
+                    results:
+                      result:
+                      - url: https://example.com/wind-report
+                        title: Offshore wind construction update
+                        snippet: The project published its latest construction schedule.
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 账户无 Search 访问权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 接口路径错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 请求频率超限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务暂不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+            examples:
+              example1:
+                summary: 最小请求
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+              example2:
+                summary: 相关片段
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+                  highlights: true
+              example3:
+                summary: 读取正文
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+                  needContent: true
+                  contentMaxChars: 2000
+              example4:
+                summary: 多语言筛选
+                value:
+                  query: What construction milestones have offshore wind projects in Japan reported recently?
+                  filters:
+                    languages:
+                      include:
+                      - english
+                      - japanese
+              searchMode1:
+                summary: 搜索模式 · pro
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+                  type: pro
+              searchMode2:
+                summary: 搜索模式 · turbo
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+                  type: turbo
+              searchMode3:
+                summary: 搜索模式 · deep
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+                  type: deep
+              searchMode4:
+                summary: 旧组合 · fast + pro
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+                  profile:
+                    queryPlanType: fast
+                    rankMode: pro
+              searchMode5:
+                summary: 旧组合 · deep + pro
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+                  profile:
+                    queryPlanType: deep
+                    rankMode: pro
+              searchMode6:
+                summary: 旧组合 · fast + low
+                value:
+                  query: What are the latest construction updates for offshore wind projects?
+                  profile:
+                    queryPlanType: fast
+                    rankMode: low
+  /v1/contents:
+    post:
+      operationId: getContents
+      summary: 获取网页内容
+      tags:
+      - Contents
+      description: 提交已知网址，获取网页正文或与问题相关的片段。支持一次处理多页，并逐页报告提取状态。 需要有效的 Contents 订阅和可用额度。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/contents-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentsResponse'
+              examples:
+                example1:
+                  summary: 单页提取
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    results:
+                    - id: page-1
+                      url: https://example.com/wind-report
+                      content: '# 海上风电项目进展
+
+
+                        项目公布了最新施工计划。'
+                    statuses:
+                    - id: page-1
+                      status: success
+                    searchTime: 1
+                example2:
+                  summary: 批量部分成功
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    results:
+                    - id: page-1
+                      url: https://example.com/wind-report
+                      content: '# 海上风电项目进展
+
+
+                        项目公布了最新施工计划。'
+                    statuses:
+                    - id: page-1
+                      status: success
+                    - id: page-2
+                      status: failed
+                    searchTime: 1
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 订阅未激活或额度不足
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 接口路径错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 处理超时或服务暂不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContentsRequest'
+            examples:
+              example1:
+                summary: 单页提取
+                value:
+                  urls:
+                  - https://example.com/wind-report
+              example2:
+                summary: 批量部分成功
+                value:
+                  urls:
+                  - https://example.com/wind-report
+                  - https://example.com/unavailable
+  /v1/monitors:
+    post:
+      operationId: createMonitor
+      summary: 创建监控
+      tags:
+      - Monitors
+      description: 保存查询和执行周期。创建成功后，服务会在下一个计划时间执行搜索。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateMonitorResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      monitor_id: 3f284aea1b774e5fb0b14d4bbf4697d1
+                      name: 海上风电项目跟踪
+                      status: active
+                      schedule:
+                        type: interval
+                        period: 6h
+                      next_trigger_at: '2026-11-26T12:00:00Z'
+                      created_time: '2026-11-26T06:00:00Z'
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMonitor'
+            examples:
+              example1:
+                summary: 调用示例
+                value:
+                  name: 海上风电项目跟踪
+                  schedule:
+                    type: interval
+                    period: 6h
+                  search:
+                    query: What are the latest construction updates for offshore wind projects?
+    get:
+      operationId: listMonitors
+      summary: 列出监控
+      tags:
+      - Monitors
+      description: 按名称或状态查找监控任务，分页返回任务概要。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListMonitorsResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      total: 1
+                      page: 1
+                      page_size: 20
+                      items:
+                      - monitor_id: 3f284aea1b774e5fb0b14d4bbf4697d1
+                        name: 海上风电项目跟踪
+                        status: active
+                        schedule:
+                          type: interval
+                          period: 6h
+                        next_trigger_at: '2026-11-26T12:00:00Z'
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: query
+        name: status
+        description: 按当前状态筛选监控任务。可选值：active、paused。 此筛选只接受 active 或 paused。disabled 是平台设置的任务状态，只能从返回值读取。
+        schema:
+          type: string
+          enum:
+          - active
+          - paused
+      - in: query
+        name: name
+        description: 用于模糊匹配任务名称的关键字。
+        schema:
+          type: string
+      - in: query
+        name: page
+        description: 返回的页码，从 1 开始。
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - in: query
+        name: page_size
+        description: 每页返回的记录条数。请求值超过 100 时，服务端按 100 处理。
+        schema:
+          type: integer
+          default: 20
+          description: 服务端将超过 100 的请求值按 100 处理。
+  /v1/monitors/{monitor_id}:
+    get:
+      operationId: getMonitor
+      summary: 查看监控
+      tags:
+      - Monitors
+      description: 查看指定监控的完整配置，包括创建时保存的查询。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetMonitorResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      monitor_id: 3f284aea1b774e5fb0b14d4bbf4697d1
+                      name: 海上风电项目跟踪
+                      schedule:
+                        type: interval
+                        period: 6h
+                      search:
+                        query: What are the latest construction updates for offshore wind projects?
+                      status: active
+                      created_at: '2026-11-26T06:00:00Z'
+                      updated_at: '2026-11-26T06:00:00Z'
+                      next_trigger_at: '2026-11-26T12:00:00Z'
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+    post:
+      operationId: updateMonitor
+      summary: 更新监控
+      tags:
+      - Monitors
+      description: 至少传入 name、schedule、search 之一。三项全部省略时返回 HTTP 400（nothing to update）。可同时更新多项。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateMonitorResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      monitor_id: 3f284aea1b774e5fb0b14d4bbf4697d1
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMonitor'
+            examples:
+              example1:
+                summary: 调用示例
+                value:
+                  name: 海上风电周报
+    delete:
+      operationId: deleteMonitor
+      summary: 删除监控
+      tags:
+      - Monitors
+      description: 删除指定的监控任务。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteMonitorResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      monitor_id: 3f284aea1b774e5fb0b14d4bbf4697d1
+                      status: deleted
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+  /v1/monitors/{monitor_id}/pause:
+    post:
+      operationId: pauseMonitor
+      summary: 暂停监控
+      tags:
+      - Monitors
+      description: 暂停后续的计划执行。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PauseMonitorResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      monitor_id: 3f284aea1b774e5fb0b14d4bbf4697d1
+                      status: paused
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+  /v1/monitors/{monitor_id}/resume:
+    post:
+      operationId: resumeMonitor
+      summary: 恢复监控
+      tags:
+      - Monitors
+      description: 让已暂停的监控重新按计划执行。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumeMonitorResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      monitor_id: 3f284aea1b774e5fb0b14d4bbf4697d1
+                      status: active
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+  /v1/monitors/{monitor_id}/trigger:
+    post:
+      operationId: triggerMonitor
+      summary: 立即执行
+      tags:
+      - Monitors
+      description: 手动发起一次执行，获得本轮执行标识和新增结果数。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TriggerMonitorResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      monitor_id: 3f284aea1b774e5fb0b14d4bbf4697d1
+                      execution_id: 10379fbb6cda41e4ac238ac6f56f0ff8
+                      triggered: true
+                      new_results: 0
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+  /v1/monitors/{monitor_id}/executions:
+    get:
+      operationId: listExecutions
+      summary: 列出执行记录
+      tags:
+      - Monitors
+      description: 分页查看任务的执行历史、状态和耗时。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListExecutionsResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      total: 1
+                      page: 1
+                      page_size: 20
+                      has_more: false
+                      items:
+                      - execution_id: 10379fbb6cda41e4ac238ac6f56f0ff8
+                        status: success
+                        trigger_type: manual
+                        started_at: '2026-11-26T06:05:00Z'
+                        completed_at: '2026-11-26T06:05:01Z'
+                        new_results: 0
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+      - in: query
+        name: page
+        description: 返回的页码，从 1 开始。
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - in: query
+        name: page_size
+        description: 每页返回的执行记录条数，上限为 100。
+        schema:
+          type: integer
+          default: 20
+          description: 服务端将超过 100 的请求值按 100 处理。
+  /v1/monitors/{monitor_id}/executions/recent:
+    get:
+      operationId: getRecentExecutions
+      summary: 读取最近结果
+      tags:
+      - Monitors
+      description: 按时间倒序返回最近几次执行及各轮新增事件。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetRecentExecutionsResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      items:
+                      - execution:
+                          execution_id: 10379fbb6cda41e4ac238ac6f56f0ff8
+                          status: success
+                          trigger_type: manual
+                          started_at: '2026-11-26T06:05:00Z'
+                          completed_at: '2026-11-26T06:05:01Z'
+                          new_results: 0
+                        events: []
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+      - in: query
+        name: limit
+        description: 返回最近几次执行及其新增事件。请求值超过 100 时，服务端按 100 处理。
+        schema:
+          type: integer
+          default: 10
+          description: 服务端将超过 100 的请求值按 100 处理。
+  /v1/monitors/{monitor_id}/executions/{execution_id}:
+    get:
+      operationId: getExecution
+      summary: 查看单次执行
+      tags:
+      - Monitors
+      description: 用任务标识和执行标识定位单次执行，查看这一轮的状态和事件。
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/monitors-for-coding-agents
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetExecutionResponse'
+              examples:
+                example1:
+                  summary: 调用示例
+                  value:
+                    error_code: 200
+                    error_msg: ''
+                    search_id: 120036
+                    data:
+                      execution:
+                        execution_id: 10379fbb6cda41e4ac238ac6f56f0ff8
+                        status: success
+                        trigger_type: manual
+                        started_at: '2026-11-26T06:05:00Z'
+                        completed_at: '2026-11-26T06:05:01Z'
+                        new_results: 0
+                      events: []
+        '400':
+          description: 请求参数无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 鉴权失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 监控或执行记录不存在，或账户无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 限流或账户额度不足，详见 error_msg
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 上游未响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: 服务端超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 已启用零数据留存（ZDR）的账户无法调用任何 Monitors 接口，因为定时执行需要保存查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - in: path
+        name: monitor_id
+        required: true
+        description: 目标监控任务的标识，取自创建响应的 data.monitor_id。范围：32 位十六进制字符串。 仅可访问该账户的监控。任务不存在或属于其他账户时，请核对标识和当前密钥所属账户。
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+      - in: path
+        name: execution_id
+        required: true
+        description: 目标执行记录的标识，取自手动触发响应或执行记录列表。
+        schema:
+          type: string
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: '通过 Authorization: Bearer <API_KEY> 传入。'
+  schemas:
+    Highlights:
+      type: object
+      properties:
+        query:
+          type: string
+          description: 用于选择相关片段的查询。
+        maxCharacters:
+          type: integer
+          minimum: 100
+          maximum: 8000
+          description: 每个 URL 返回的所有相关片段的字符总上限。 100–8000 与顶层 contentMaxChars 分别设置。此处限制每个 URL 返回的片段总长度，正文截断不会缩小片段的候选范围。
+    SearchFilters:
+      type: object
+      properties:
+        sites:
+          type: object
+          properties:
+            include:
+              type: array
+              items:
+                type: string
+              description: 仅返回指定站点的结果。传空数组表示不限制站点。 Free 的包含列表最多 1 个站点。接口的包含列表与排除列表合计最多 20 个站点。 同一次请求可以同时限定来源站点和排除站点，也可以叠加时间、地区或语言筛选。
+              maxItems: 20
+            exclude:
+              type: array
+              items:
+                type: string
+              description: 排除指定站点的结果。 Free 的排除列表最多 1 个站点。接口的包含列表与排除列表合计最多 20 个站点。 同一次请求可以同时限定来源站点和排除站点，也可以叠加时间、地区或语言筛选。
+              maxItems: 20
+          description: include 和 exclude 可以同时传入，两个列表合计最多 20 个站点。Free 每个列表最多 1 个站点。
+        timeRange:
+          type: object
+          properties:
+            date:
+              type: string
+              examples:
+              - d7
+              - 2026-01-01to2026-02-01
+              description: 按最近一段时间或起止日期筛选网页。d、w、m、y 分别表示天、周、月、年，数量写在单位后，例如 d7。日期区间写作 YYYY-MM-DDtoYYYY-MM-DD；筛选某一天时，两端填写同一日期。
+        geo:
+          type: object
+          properties:
+            countries:
+              type: object
+              properties:
+                include:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                    - argentina
+                    - australia
+                    - brazil
+                    - canada
+                    - colombia
+                    - france
+                    - germany
+                    - india
+                    - indonesia
+                    - japan
+                    - mexico
+                    - nigeria
+                    - philippines
+                    - south korea
+                    - spain
+                    - united kingdom
+                    - united states
+                  description: 仅返回所选国家的网页，支持多选。 Free 不提供国家筛选。
+        languages:
+          type: object
+          properties:
+            include:
+              type: array
+              items:
+                type: string
+                enum:
+                - english
+                - japanese
+                - korean
+                - german
+                - french
+                - spanish
+                - portuguese
+                - russian
+              description: 仅返回所选语言的网页，支持多选。 Free 仅支持 english。
+        vertical:
+          type: string
+          enum:
+          - code
+          - finance
+          description: 仅接受小写的 code 和 finance。其他值（例如 Code）会返回 HTTP 400。通用搜索请省略此字段。code 与 rank 同传会返回 HTTP 400。
+        resourceTags:
+          type: object
+          properties:
+            include:
+              type: array
+              items:
+                type: string
+                enum:
+                - github
+                - qa
+              description: '资源标签适用于代码检索（filters.vertical: "code"）。通用搜索和 finance 搜索请省略此项。可选 qa、github，命中任一即可。'
+        complianceScene:
+          type: string
+          description: 选择结果集的合规范围。该设置与网页语言、来源国家分别控制。
+          enum:
+          - abroad
+          - domestic
+          - all
+          default: abroad
+    SearchRequest:
+      type: object
+      properties:
+        query:
+          type: string
+          description: 用于检索网页的自然语言查询。
+        type:
+          type: string
+          enum:
+          - pro
+          - turbo
+          - deep
+          description: 选择本次请求的搜索模式。新接入使用此字段。 同时传入 type 和 profile 时，以 type 选择搜索模式，profile 中的模式设置不生效。 pro：适合常规搜索，兼顾结果的相关性、来源权威性和时效性。 turbo：适合对响应速度敏感的日常搜索。 deep：适合复杂问题，会更深入地分析查询并规划搜索，通常耗时更长。
+          default: pro
+        profile:
+          type: object
+          description: 兼容已有接入。仅传 profile 时，按旧组合选择模式；两种参数均省略时使用 pro。turbo 没有对应的旧组合。
+          properties:
+            queryPlanType:
+              type: string
+              enum:
+              - fast
+              - deep
+              description: '选择旧版查询规划方式。 fast：常规查询规划。与 rankMode: "pro" 组合对应 type: "pro"。 deep：深入查询规划。与 rankMode: "pro" 组合对应 type: "deep"。'
+            rankMode:
+              type: string
+              enum:
+              - pro
+              - low
+              description: 选择旧版结果排序方式。 pro：增强排序。配合 queryPlanType 选择常规或深入查询规划。 low：旧版排序。旧组合 fast + low 计划下线。
+          examples:
+          - queryPlanType: fast
+            rankMode: pro
+          - queryPlanType: deep
+            rankMode: pro
+          - queryPlanType: fast
+            rankMode: low
+        count:
+          type: integer
+          description: 单次搜索最多返回的网页条数。 单次请求最多返回 100 条，实际数量受套餐限制：Free 最多 10 条，标准 PAYG 最多 20 条。
+          default: 10
+          maximum: 100
+        highlights:
+          oneOf:
+          - type: boolean
+          - $ref: '#/components/schemas/SearchHighlights'
+          description: 指定如何从网页正文提取与查询相关的片段。传 true 时使用搜索查询；传对象时可设置下列字段。 迁移期间可与已弃用的 chunksPerDoc 同传。前者提取相关原文，后者影响摘要分块。
+        needContent:
+          type: boolean
+          default: false
+          description: '返回纯文本正文需要账户开通正文提取并传入 needContent: true。Free 套餐不含此能力；已开通时，某个网页没有可用正文，该条结果会省略 sentence。'
+        contentMaxChars:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 1000000
+          description: 每条结果中 sentence 数组的正文总字符上限，按 Unicode 码点计数。 1–1,000,000 个 Unicode 码点。仅接受整数或 null；0、小数、数字字符串及超上限值均无效。 传 null 与省略的效果相同。 仅作用于 needContent = true 时返回的 sentence。片段长度由 highlights.maxCharacters 控制，Markdown 正文也不受此上限影响。
+        needMarkdown:
+          type: boolean
+          default: false
+          description: 'Free 和 PAYG 账户传入 needMarkdown: true 时，服务端忽略此参数，不会因此报错，也不返回 snippet_markdown 或 content_markdown。Enterprise 启用后，每条结果仍可能缺少其中任一字段。此参数可与 needContent 分别使用。'
+        filters:
+          $ref: '#/components/schemas/SearchFilters'
+          description: 限制参与检索的网页范围。仅填写需要的筛选条件。
+        rank:
+          type: object
+          properties:
+            preference:
+              type: string
+              enum:
+              - relevance
+              - freshness
+              description: '传入 rank 时，缺少 rank.preference、传空字符串或传入 relevance、freshness 以外的值，都会返回 HTTP 400。按时间排序时仍可使用 rank.preference: "freshness"。已设置 sort.pageAge 时，通常可以省略这项提权。'
+          required:
+          - preference
+          description: 'Search 请求同时传入 filters.vertical: "code" 和 rank 会返回 HTTP 400。使用代码检索时请省略整个 rank 对象。省略时使用默认排序。'
+        chunksPerDoc:
+          type: integer
+          deprecated: true
+          default: 1
+          description: 旧版摘要块数。Free / PAYG 最多 1，Enterprise 最多 3。新调用使用 highlights。
+        from:
+          type: integer
+          description: 结果起始偏移量。from 为 5、count 为 10 时，跳过前 5 条，最多返回接下来的 10 条。
+          default: 0
+        doc:
+          type: object
+          description: 选择响应中的附加内容。
+          properties:
+            include:
+              type: object
+              description: 选择附加内容类型。
+              properties:
+                images:
+                  type: boolean
+                  description: 'Free 套餐不含图片返回。标准付费 Search 需传入 doc.include.images: true 才请求图片，能否返回取决于该网页。'
+                  default: false
+        sort:
+          type: object
+          description: 指定结果顺序。
+          properties:
+            pageAge:
+              type: string
+              description: 按网页发布或更新时间排序。若需可复现的严格时间序列，可解析响应中的 page_age 并在客户端排序。 省略 sort 时使用默认排序。
+      required:
+      - query
+      allOf:
+      - not:
+          required:
+          - rank
+          - filters
+          properties:
+            filters:
+              required:
+              - vertical
+              properties:
+                vertical:
+                  const: code
+    ContentsRequest:
+      type: object
+      properties:
+        urls:
+          type: array
+          items:
+            type: string
+            format: uri
+          minItems: 1
+          maxItems: 10
+          description: 待提取正文的网页地址列表。 每次 1–10 个 URL
+        format:
+          type: string
+          enum:
+          - text
+          - markdown
+          - html
+          default: markdown
+          description: 指定 results[].content 中网页正文的格式。
+        crawlTimeout:
+          type: integer
+          minimum: 1
+          maximum: 60
+          default: 10
+          description: 抓取单个网页的超时时间，单位为秒。 1–60 秒 单位为秒。将客户端等待时间设得略长，给服务端完成抓取和返回响应留出时间。
+        extrasMeta:
+          type: boolean
+          default: false
+          description: 是否返回额外的页面元数据。 设为 true 且数据可用时，从 results[].extrasMeta 读取。
+        contentMaxChars:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 1000000
+          description: 每个 URL 返回的正文字符上限，按 Unicode 码点计数。 1–1,000,000 个 Unicode 码点。仅接受整数或 null；0、小数、数字字符串及超上限值均无效。 传 null 与省略的效果相同。 可以同时设置 highlights.maxCharacters。前者截取每个 URL 的正文开头，片段仍从完整页面中选择。
+        highlights:
+          $ref: '#/components/schemas/Highlights'
+          description: 指定如何从每个网页中提取与问题相关的原文片段。
+      required:
+      - urls
+    Cost:
+      type: object
+      properties:
+        currency:
+          const: USD
+          type: string
+        total:
+          type: number
+          minimum: 0
+          description: 本次请求费用合计，以非负美元金额返回，精度为 0.000001 美元，最多六位小数。0 是有效费用；缺少整个 cost 表示费用信息不可用。
+      required:
+      - currency
+      - total
+    Error:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    WebResult:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+        title:
+          type: string
+        snippet:
+          type: string
+        page_age:
+          type: string
+        site_name:
+          type: string
+        site_icon:
+          type: string
+        highlights:
+          type: array
+          items:
+            type: string
+          description: 与查询相关的网页原文片段。请求了 highlights 且正文可用时返回。
+        sentence:
+          type: array
+          items:
+            type: string
+          description: 网页纯文本正文，按句返回。needContent 为 true、账户具备正文权限且正文可用时返回。
+        snippet_markdown:
+          type: array
+          items:
+            type: string
+          description: Markdown 格式的摘要片段。企业版启用 needMarkdown 且页面有相应内容时返回。
+        content_markdown:
+          type: string
+          description: Markdown 格式的整篇正文。企业版启用 needMarkdown 且页面有相应内容时返回。contentMaxChars 仅限制纯文本正文。
+    SearchResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        cost:
+          $ref: '#/components/schemas/Cost'
+          description: '非 HTTP 200 响应不包含 cost。成功响应也可能缺少此对象；缺失表示计费信息不可用，只有 cost.total: 0 才表示报告费用为零。'
+        took:
+          type: string
+        query_context:
+          type: object
+          properties:
+            query:
+              type: string
+        results:
+          type: object
+          properties:
+            result:
+              type: array
+              items:
+                $ref: '#/components/schemas/WebResult'
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    PageContent:
+      type: object
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          format: uri
+        content:
+          type: string
+        highlights:
+          type: array
+          items:
+            type: string
+        extrasMeta:
+          type: object
+          properties:
+            title:
+              type: string
+            url:
+              type: string
+            publishTime:
+              type: string
+            siteName:
+              type: string
+            siteIcon:
+              type: string
+    ContentsResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        cost:
+          $ref: '#/components/schemas/Cost'
+          description: '非 HTTP 200 响应不包含 cost。成功响应也可能缺少此对象；缺失表示计费信息不可用，只有 cost.total: 0 才表示报告费用为零。'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PageContent'
+        statuses:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              status:
+                type: string
+                enum:
+                - success
+                - failed
+        searchTime:
+          type: integer
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    Schedule:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - interval
+          description: 监控的调度方式。可选值：interval。
+        period:
+          type: string
+          pattern: ^([1-9]|1[0-9]|2[0-4])h$|^(1|7)d$
+          description: 分钟间隔（如 30m）以及 2d 不受支持。传入无效周期会返回 HTTP 400；可选整小时 1h–24h，或 1d、7d。
+          enum:
+          - 1h
+          - 2h
+          - 3h
+          - 4h
+          - 5h
+          - 6h
+          - 7h
+          - 8h
+          - 9h
+          - 10h
+          - 11h
+          - 12h
+          - 13h
+          - 14h
+          - 15h
+          - 16h
+          - 17h
+          - 18h
+          - 19h
+          - 20h
+          - 21h
+          - 22h
+          - 23h
+          - 24h
+          - 1d
+          - 7d
+      required:
+      - type
+      - period
+    MonitorSearch:
+      allOf:
+      - $ref: '#/components/schemas/SearchRequest'
+      - type: object
+        properties:
+          query:
+            type: string
+            pattern: \S
+      description: '每轮返回网页正文需开通正文提取，并传入 search.needContent: true。未启用正文提取时，执行结果会省略 sentence，不会仅因缺少该字段报错。'
+    CreateMonitor:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 监控任务的名称。
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+          description: 监控任务的执行周期。
+        search:
+          $ref: '#/components/schemas/MonitorSearch'
+          description: 创建或更新监控时，服务端对 search 先检查 search.query 非空白。执行时才按账户套餐校验搜索配置，超出套餐上限的值会被收窄。
+      required:
+      - name
+      - schedule
+      - search
+    UpdateMonitor:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 监控任务的新名称。
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+          description: 监控任务的执行周期。
+        search:
+          $ref: '#/components/schemas/MonitorSearch'
+          description: 创建或更新监控时，服务端对 search 先检查 search.query 非空白。执行时才按账户套餐校验搜索配置，超出套餐上限的值会被收窄。更新时整体替换 search。
+      anyOf:
+      - required:
+        - name
+      - required:
+        - schedule
+      - required:
+        - search
+      description: search 按对象整体替换。
+    Monitor:
+      type: object
+      properties:
+        monitor_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{32}$
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+          - paused
+          - disabled
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+        next_trigger_at:
+          type: string
+          format: date-time
+    MonitorDetails:
+      allOf:
+      - $ref: '#/components/schemas/Monitor'
+      - type: object
+        properties:
+          search:
+            $ref: '#/components/schemas/SearchRequest'
+          created_at:
+            type: string
+            format: date-time
+          updated_at:
+            type: string
+            format: date-time
+    Execution:
+      type: object
+      properties:
+        execution_id:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - running
+          - success
+          - failed
+          - aborted
+          - unknown
+        trigger_type:
+          type: string
+          enum:
+          - manual
+          - schedule
+        started_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          description: 执行结束时间。执行中省略此字段。
+        duration_ms:
+          type: integer
+        new_results:
+          type: integer
+        delivered_count:
+          type: integer
+        error_code:
+          type: string
+        error_msg:
+          type: string
+    Event:
+      type: object
+      properties:
+        event_id:
+          type: string
+        execution_id:
+          type: string
+        event_type:
+          type: string
+          enum:
+          - intl_ai_api.result
+        payload:
+          type: object
+          description: 本次事件的搜索结果。
+        delivery_status:
+          type: string
+          enum:
+          - skipped
+          - pending
+          - delivering
+          - delivered
+          - failed
+        retry_count:
+          type: integer
+        occurred_at:
+          type: string
+          format: date-time
+        delivered_at:
+          type: string
+          format: date-time
+    CreateMonitorResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          allOf:
+          - $ref: '#/components/schemas/Monitor'
+          - type: object
+            properties:
+              created_time:
+                type: string
+                format: date-time
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    ListMonitorsResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Monitor'
+            page:
+              type: integer
+            page_size:
+              type: integer
+            total:
+              type: integer
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    GetMonitorResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          $ref: '#/components/schemas/MonitorDetails'
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    UpdateMonitorResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            monitor_id:
+              type: string
+              pattern: ^[0-9a-fA-F]{32}$
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    PauseMonitorResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            monitor_id:
+              type: string
+              pattern: ^[0-9a-fA-F]{32}$
+            status:
+              type: string
+              enum:
+              - paused
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    ResumeMonitorResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            monitor_id:
+              type: string
+              pattern: ^[0-9a-fA-F]{32}$
+            status:
+              type: string
+              enum:
+              - active
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    DeleteMonitorResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            monitor_id:
+              type: string
+              pattern: ^[0-9a-fA-F]{32}$
+            status:
+              type: string
+              enum:
+              - deleted
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    TriggerMonitorResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            monitor_id:
+              type: string
+              pattern: ^[0-9a-fA-F]{32}$
+            execution_id:
+              type: string
+            triggered:
+              type: boolean
+            new_results:
+              type: integer
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    ListExecutionsResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Execution'
+            has_more:
+              type: boolean
+            total:
+              type: integer
+              description: 没有符合条件的执行记录时，响应会省略 data.total，而非返回数值 0。
+            page:
+              type: integer
+            page_size:
+              type: integer
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    GetRecentExecutionsResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  execution:
+                    $ref: '#/components/schemas/Execution'
+                  events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Event'
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    GetExecutionResponse:
+      type: object
+      properties:
+        error_code:
+          type: integer
+        error_msg:
+          type: string
+        search_id:
+          type: integer
+          format: int64
+        data:
+          type: object
+          properties:
+            execution:
+              $ref: '#/components/schemas/Execution'
+            events:
+              type: array
+              items:
+                $ref: '#/components/schemas/Event'
+      required:
+      - error_code
+      - error_msg
+      - search_id
+    SearchHighlights:
+      type: object
+      properties:
+        query:
+          type: string
+          description: 用于选择相关片段的查询。
+        maxCharacters:
+          type: integer
+          minimum: 100
+          maximum: 8000
+          description: 每个提取片段的字符长度。 100–8000 使用 highlights 的对象写法设置此项。该长度只作用于相关片段；正文另用 contentMaxChars。
